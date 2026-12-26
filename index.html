@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Supply tracker</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:#eef1f5;--card:#fff;--ink:#0f1d2b;--line:#8d9bab;--act:#0b57a4;--on:#fff;--low:#ffefb8;--warn:#9a5700;--bad:#a3201a;--bar:#10283f}
+@media(prefers-color-scheme:dark){:root{--bg:#0c141d;--card:#172433;--ink:#f1f5f9;--line:#64758a;--act:#7cbcff;--on:#07182a;--low:#4a3a05;--warn:#ffc247;--bad:#ff9d96;--bar:#050b12}}
+[hidden]{display:none!important}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 "Atkinson Hyperlegible",system-ui,sans-serif}
+header{background:var(--bar);color:#fff;padding:16px 16px 0}
+header>div,main{max-width:760px;margin:auto}
+h1{margin:0 0 12px;font-size:1.6rem}
+h2{font-size:1.25rem;margin:24px 0 8px}
+nav{display:flex;gap:4px}
+nav button{flex:1;background:transparent;color:#fff;border:0;border-radius:8px 8px 0 0;font-weight:700}
+nav button[aria-pressed=true]{background:var(--bg);color:var(--ink)}
+main{padding:16px 14px 100px}
+form{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#out{background:var(--card);padding:16px;border-radius:10px}
+label{display:grid;gap:4px;font-weight:700;min-width:0}
+.wide{grid-column:1/-1}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:8px;padding:10px 14px;min-height:50px;min-width:0;width:100%}
+button{cursor:pointer;width:auto;font-weight:700}
+:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
+.main{background:var(--act);color:var(--on);border-color:var(--act)}
+ul{list-style:none;padding:0}
+li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--card);border-left:6px solid transparent;border-radius:8px;padding:12px;margin-bottom:8px}
+li.low{background:var(--low);border-left-color:var(--warn)}
+li span{flex:1;min-width:10em;overflow-wrap:anywhere;font-weight:700}
+li small{display:block;font-weight:400;font-size:.9rem}
+li b{min-width:2.5em;text-align:center;font-size:1.4rem}
+li img{width:64px;height:64px;object-fit:cover;border-radius:6px;cursor:pointer}
+button[aria-label^="Delete"]{color:var(--bad);border-color:transparent;background:transparent}
+details{margin:16px 0}
+summary{cursor:pointer;font-weight:700;padding:8px 0}
+.row{display:flex;gap:8px}
+.row input{flex:1}
+dialog{background:var(--bg);color:var(--ink);border:2px solid var(--line);border-radius:12px;width:min(92vw,440px)}
+dialog::backdrop{background:#000a}
+#big{max-width:100%}
+#plus{position:fixed;right:18px;bottom:18px;width:64px;height:64px;border-radius:50%;font-size:34px;padding:0;box-shadow:0 4px 12px #0006}
+</style>
+</head>
+<body>
+<header><div><h1>Supply tracker</h1>
+<nav><button type="button" id="tabSupplies" aria-pressed="true">Inventory</button><button type="button" id="toolsBtn" aria-pressed="false">Tools</button><button type="button" id="tabMine" aria-pressed="false">My items</button></nav></div></header>
+<main>
+<section id="supplies">
+<div id="status" role="status"></div>
+
+<div id="msg" role="status"></div>
+<h2>Inventory</h2>
+<label>Search for an item<input id="search" type="search"></label>
+<p><button id="toggle" type="button">Show inventory</button></p>
+<ul id="list" hidden></ul>
+<details><summary>Checkout history</summary><ul id="log"></ul></details>
+</section>
+<section id="toolPanel" hidden>
+<div class="row"><input id="toolSearch" type="search" placeholder="Search tools" aria-label="Search tools"><button id="newTool" type="button">Add tool</button></div>
+<div id="toolMsg" role="status"></div>
+<ul id="tools"></ul>
+<details><summary>Tool history</summary><ul id="toolLog"></ul></details>
+</section>
+<section id="minePanel" hidden>
+<label>Your name<input id="me"></label>
+<h2>Tools I have</h2><ul id="myTools"></ul>
+<h2>Supplies I checked out</h2><ul id="mySupplies"></ul>
+</section>
+<p><button id="export">Download a copy (spreadsheet)</button></p>
+</main>
+<dialog id="toolPop"><h2>Add tool</h2><form id="toolForm">
+<label class="wide">Tool name<input id="tool" required></label>
+<label class="wide">Photo of where it is (optional)<input id="toolPic" type="file" accept="image/*" capture="environment"></label>
+<button class="main wide">Add tool</button>
+<button type="button" class="wide" onclick="toolPop.close()">Cancel</button>
+</form></dialog>
+<dialog id="movePop"><h2 id="moveTitle"></h2><form id="moveForm">
+<label class="wide"><span id="jobLabel"></span><input id="job" required></label>
+<label class="wide"><span id="whoLabel"></span><input id="person" required></label>
+<button class="main wide" id="moveBtn"></button>
+<button type="button" class="wide" onclick="movePop.close()">Cancel</button>
+</form></dialog>
+<dialog id="view"><img id="big" alt="Where it is kept"><button type="button" onclick="this.parentNode.close()">Close</button></dialog>
+<dialog id="outPop"><h2 id="outTitle"></h2><form id="out">
+<label class="wide">How many<input id="amount" type="number" min="1" value="1" required></label>
+<label class="wide">Your name<input id="who" required></label>
+<div id="err" class="wide" role="alert"></div>
+<button class="main wide">Check out</button>
+<button type="button" class="wide" onclick="outPop.close()">Cancel</button>
+</form></dialog>
+<button id="plus" class="main" aria-label="Add supply">+</button>
+<dialog id="pop"><h2>Add supply</h2>
+<form id="form">
+<label class="wide">Supply name<input id="name" required placeholder="Printer paper"></label>
+<label>How many you have<input id="qty" type="number" min="0" required></label>
+<label>Reorder when down to<input id="min" type="number" min="0" value="2" required></label>
+<label class="wide">Note<input id="note" placeholder="Where it is, who to order from"></label>
+<label class="wide">Photo of where it is (optional)<input id="pic" type="file" accept="image/*" capture="environment"></label>
+<button class="main wide">Add supply</button>
+<button type="button" id="close" class="wide">Cancel</button>
+</form>
+</dialog>
+<script>
+const $=id=>document.getElementById(id);
+const KEY='supplies';
+let items=[];
+let log=[],show=true,tools=[],toolLog=[];
+try{tools=JSON.parse(localStorage.getItem('tools'))||[];toolLog=JSON.parse(localStorage.getItem('toolLog'))||[]}catch(e){}
+try{items=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+try{log=JSON.parse(localStorage.getItem('checkouts'))||[]}catch(e){}
+
+function save(){
+  let ok=true;
+  try{localStorage.setItem(KEY,JSON.stringify(items));localStorage.setItem('checkouts',JSON.stringify(log));localStorage.setItem('tools',JSON.stringify(tools));localStorage.setItem('toolLog',JSON.stringify(toolLog))}
+  catch(e){ok=false}
+  draw();
+  if(!ok)$('status').textContent='This browser could not save. Storage may be full.';
+  return ok;
+}
+function button(text,label,action){
+  const b=document.createElement('button');
+  b.textContent=text;b.ariaLabel=label;b.onclick=action;return b;
+}
+let moving;
+function thumb(src,name){
+  const im=document.createElement('img');im.src=src;im.alt='Photo for '+name;
+  im.onclick=()=>{$('big').src=src;$('view').showModal()};return im;
+}
+async function photo(input){
+  const f=input.files[0];if(!f)return '';
+  try{
+    const b=await createImageBitmap(f),k=Math.min(1,700/Math.max(b.width,b.height)),c=document.createElement('canvas');
+    c.width=b.width*k;c.height=b.height*k;c.getContext('2d').drawImage(b,0,0,c.width,c.height);
+    return c.toDataURL('image/jpeg',.6);
+  }catch(e){alert('That photo could not be read, so it was left off.');return ''}
+}
+function keep(list,thing){
+  list.push(thing);
+  if(!save()&&thing.photo){thing.photo='';save();alert('Storage is full. Saved without the photo.')}
+}
+let me='',buying;
+try{me=localStorage.getItem('me')||''}catch(e){}
+const isMe=who=>!!who&&who.toLowerCase()===me.toLowerCase();
+function openMove(t){
+      moving=t;$('moveForm').reset();
+      const verb=t.who?'Check in':'Check out';
+      $('moveTitle').textContent=verb+' '+t.name;$('moveBtn').textContent=verb;
+      $('jobLabel').textContent=t.who?'Which job did it come from?':'Which job is it going to?';
+      $('whoLabel').textContent=t.who?'Who is checking it in?':'Who is checking it out?';
+      if(t.who)$('job').value=t.job||'';
+      $('person').value=me;$('movePop').showModal();
+    }
+function row(text,sub,extra){
+  const li=document.createElement('li'),span=document.createElement('span'),sm=document.createElement('small');
+  span.textContent=text;sm.textContent=sub;span.append(sm);li.append(span);
+  if(extra)li.append(extra);return li;
+}
+function drawMine(){
+  const t=tools.filter(x=>isMe(x.who)).map(x=>row(x.name,x.job?'Going to '+x.job:'',button('Check in','Check in '+x.name,()=>openMove(x))));
+  const u=me?log.filter(x=>x.toLowerCase().includes(': '+me.toLowerCase()+' took ')).map(x=>row(x,'')):[];
+  $('myTools').replaceChildren(...t.length?t:[row(me?'No tools checked out.':'Type your name to see your items.','')]);
+  $('mySupplies').replaceChildren(...u.length?u:[row('Nothing to show.','')]);
+}
+function drawTools(){
+  const q=$('toolSearch').value.toLowerCase();
+  $('tools').replaceChildren(...tools.filter(t=>t.name.toLowerCase().includes(q)).map(t=>{
+    const li=document.createElement('li'),name=document.createElement('span'),s=document.createElement('small');
+    name.textContent=t.name;
+    s.textContent=t.who?(isMe(t.who)?'You have this tool':t.who+' is hogging this tool')+(t.job?', going to '+t.job:''):'Available'+(t.job?', came back from '+t.job:'');
+    name.append(s);
+    if(t.who)li.className='low';
+    if(t.photo)li.append(thumb(t.photo,t.name));
+    li.append(name,button(t.who?'Check in':'Check out',(t.who?'Check in ':'Check out ')+t.name,()=>openMove(t)),button('Delete','Delete '+t.name,()=>{
+      if(confirm('Delete '+t.name+'?')){tools=tools.filter(x=>x!==t);save()}
+    }));
+    return li;
+  }));
+  $('toolLog').replaceChildren(...toolLog.map(t=>{const li=document.createElement('li');li.textContent=t;return li}));
+}
+function draw(){
+  drawTools();drawMine();
+  const low=items.filter(i=>i.qty<=i.min).length;
+  $('status').textContent=!items.length?'Tap + to add your first supply.':low?low+' to reorder (highlighted)':'Nothing to reorder.';
+  const q=$('search').value.toLowerCase();
+  $('list').hidden=!show&&!q;
+  $('toggle').textContent=show?'Hide inventory':'Show inventory';
+  $('log').replaceChildren(...log.map(t=>{const li=document.createElement('li');li.textContent=t;return li}));
+  $('list').replaceChildren(...items.filter(i=>i.name.toLowerCase().includes(q)).map(i=>{
+    const li=document.createElement('li'),name=document.createElement('span'),count=document.createElement('b');
+    name.textContent=i.name;count.textContent=i.qty;
+    if(i.qty<=i.min){
+      li.className='low';
+      const s=document.createElement('small');s.textContent='Reorder';name.append(s);
+    }
+    if(i.note){const t=document.createElement('small');t.textContent=i.note;name.append(t)}
+    if(i.photo)li.append(thumb(i.photo,i.name));
+    li.append(name,
+      button('Check out','Check out '+i.name,()=>{
+        buying=i;$('out').reset();$('who').value=me;$('err').textContent='';
+        $('outTitle').textContent=i.name+' ('+i.qty+' left)';$('outPop').showModal();
+      }),
+      count,
+      button('+','Add one '+i.name,()=>{i.qty++;save()}),
+      button('Delete','Delete '+i.name,()=>{
+        if(confirm('Delete '+i.name+'?')){items=items.filter(x=>x!==i);save()}
+      }));
+    return li;
+  }));
+}
+$('form').onsubmit=async e=>{
+  e.preventDefault();
+  const name=$('name').value.trim();
+  const form=e.target,btn=form.querySelector('.main');
+  if(!name||btn.disabled)return;
+  btn.disabled=true;
+  const item={name,qty:Number($('qty').value),min:Number($('min').value),note:$('note').value.trim(),photo:await photo($('pic'))};
+  form.reset();$('pop').close();btn.disabled=false;keep(items,item);
+};
+$('plus').onclick=()=>$('pop').showModal();
+$('close').onclick=()=>$('pop').close();
+function tab(n){
+  $('supplies').hidden=$('plus').hidden=n!==0;$('toolPanel').hidden=n!==1;$('minePanel').hidden=n!==2;
+  ['tabSupplies','toolsBtn','tabMine'].forEach((id,k)=>$(id).setAttribute('aria-pressed',k===n));
+}
+['tabSupplies','toolsBtn','tabMine'].forEach((id,k)=>$(id).onclick=()=>tab(k));
+$('me').value=me;
+$('me').oninput=()=>{me=$('me').value.trim();try{localStorage.setItem('me',me)}catch(e){}draw()};
+$('toolSearch').oninput=drawTools;
+$('newTool').onclick=()=>$('toolPop').showModal();
+$('toolForm').onsubmit=async e=>{
+  e.preventDefault();
+  const form=e.target,btn=form.querySelector('.main'),name=$('tool').value.trim();
+  if(!name||btn.disabled)return;
+  btn.disabled=true;
+  const tool={name,who:'',job:'',photo:await photo($('toolPic'))};
+  form.reset();$('toolPop').close();btn.disabled=false;keep(tools,tool);
+};
+$('moveForm').onsubmit=e=>{
+  e.preventDefault();
+  const job=$('job').value.trim(),who=$('person').value.trim(),t=moving;
+  if(!job||!who)return;
+  const text=t.who?who+' checked in '+t.name+' from '+job:who+' checked out '+t.name+' to '+job;
+  t.who=t.who?'':who;t.job=job;
+  toolLog.unshift(new Date().toLocaleString()+': '+text);
+  $('toolMsg').textContent=text;$('movePop').close();save();
+};
+$('search').oninput=draw;
+$('toggle').onclick=()=>{show=!show;draw()};
+$('out').onsubmit=e=>{
+  e.preventDefault();
+  const i=buying,n=Number($('amount').value),who=$('who').value.trim();
+  if(!i||!who||!Number.isInteger(n)||n<1)return;
+  if(n>i.qty){$('err').textContent='Only '+i.qty+' left of '+i.name+'.';return}
+  i.qty-=n;
+  log.unshift(new Date().toLocaleString()+': '+who+' took '+n+' '+i.name);
+  $('msg').textContent='Checked out '+n+' '+i.name+'.';
+  $('outPop').close();save();
+};
+$('export').onclick=()=>{
+  const cell=v=>'"'+String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
+  const csv=[['Supply','Quantity','Reorder at','Note'],...items.map(i=>[i.name,i.qty,i.min,i.note||'']),[],['Checkout history'],...log.map(t=>[t]),[],['Tool','Out with','Job'],...tools.map(t=>[t.name,t.who,t.job||'']),[],['Tool history'],...toolLog.map(t=>[t])].map(r=>r.map(cell).join(',')).join('\n');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+  a.download='supplies.csv';a.click();
+};
+draw();
+</script>
+</body>
+</html>
