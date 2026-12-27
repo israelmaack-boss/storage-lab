@@ -359,5 +359,71 @@ drawTools=()=>{
 $('toolSearch').oninput=drawTools;
 draw();
 </script>
+<!-- Shared database and sign-in -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<dialog id="signPop"><h2>Sign in</h2><form id="signForm">
+<label class="wide">Email<input id="email" type="email" required></label>
+<label class="wide">Password<input id="pass" type="password" required></label>
+<div id="signErr" class="wide" role="alert"></div>
+<button class="main wide">Sign in</button>
+</form></dialog>
+<script>
+firebase.initializeApp({
+  apiKey: "AIzaSyCJAxA0JcwL4XdfIjFsnyRKKP3n9WUv9aw",
+  authDomain: "supply-tracker-9feb9.firebaseapp.com",
+  databaseURL: "https://supply-tracker-9feb9-default-rtdb.firebaseio.com",
+  projectId: "supply-tracker-9feb9",
+  appId: "1:866744876351:web:b1f4e8e89140bb15c8e78a"
+});
+const data=firebase.database().ref('data');
+let synced={};
+
+// Send only what changed, so people don't overwrite each other's work
+save=()=>{
+  const up={};
+  for(const [name,list] of [['items',items],['tools',tools]]){
+    const was=synced[name]||{};
+    list.forEach(x=>{
+      if(!x.id)x.id=data.push().key;
+      for(const [k,v] of Object.entries(x))
+        if(k!=='id'&&(!was[x.id]||was[x.id][k]!==v))up[name+'/'+x.id+'/'+k]=v;
+    });
+    for(const id in was)if(!list.some(x=>x.id===id))up[name+'/'+id]=null;
+  }
+  for(const [name,list] of [['log',log],['toolLog',toolLog]]){
+    const count=Object.keys(synced[name]||{}).length;
+    list.slice(0,list.length-count).reverse().forEach(t=>up[name+'/'+data.push().key]=t);
+  }
+  data.update(up).catch(e=>alert('Not saved: '+e.message));
+  draw();
+  return true;
+};
+
+function receive(snap){
+  synced=snap.val()||{};
+  const merge=(old,saved)=>Object.keys(saved||{}).sort().map(id=>
+    Object.assign(old.find(x=>x.id===id)||{id},saved[id]));
+  const history=saved=>Object.keys(saved||{}).sort().reverse().map(id=>saved[id]);
+  items=merge(items,synced.items);
+  tools=merge(tools,synced.tools);
+  log=history(synced.log);
+  toolLog=history(synced.toolLog);
+  draw();
+  $('signPop').close();
+}
+
+$('signPop').oncancel=e=>e.preventDefault();
+$('signPop').showModal();
+$('signForm').onsubmit=e=>{
+  e.preventDefault();$('signErr').textContent='';
+  firebase.auth().signInWithEmailAndPassword($('email').value.trim(),$('pass').value)
+    .catch(()=>$('signErr').textContent='Could not sign in. Check the email and password.');
+};
+firebase.auth().onAuthStateChanged(user=>{
+  if(user)data.on('value',receive,e=>$('signErr').textContent='No access: '+e.message);
+});
+</script>
 </body>
 </html>
