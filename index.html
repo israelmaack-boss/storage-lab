@@ -269,5 +269,95 @@ $('export').onclick=()=>{
 };
 draw();
 </script>
+<!-- Locations page and Claim button -->
+<style>nav button{padding:10px 4px}</style>
+<script>
+const locBtn=document.createElement('button');
+locBtn.type='button';locBtn.id='tabLoc';locBtn.textContent='Locations';
+$('tabMine').before(locBtn);
+const locPanel=document.createElement('section');
+locPanel.id='locPanel';locPanel.hidden=true;
+locPanel.innerHTML='<label>Where is a tool?<input id="locSearch" type="search" placeholder="Type a tool name"></label><div id="locMsg" role="status"></div><div id="locList"></div>';
+$('minePanel').before(locPanel);
+
+const tabs=['tabSupplies','toolsBtn','tabLoc','tabMine'];
+const panels=['supplies','toolPanel','locPanel','minePanel'];
+tabs.forEach((id,n)=>$(id).onclick=()=>{
+  panels.forEach((p,k)=>$(p).hidden=k!==n);
+  tabs.forEach((b,k)=>$(b).setAttribute('aria-pressed',k===n));
+  $('plus').hidden=n!==0;
+});
+
+let claiming=false;
+const openNormal=openMove;
+openMove=t=>{claiming=false;openNormal(t)};
+function claim(t){
+  openMove(t);claiming=true;$('job').value='';
+  $('moveTitle').textContent='Claim '+t.name+' from '+t.who;
+  $('jobLabel').textContent='Which job are you taking it to?';
+  $('whoLabel').textContent='Your name';
+  $('moveBtn').textContent='Claim';
+}
+const submitNormal=$('moveForm').onsubmit;
+$('moveForm').onsubmit=e=>{
+  if(!claiming)return submitNormal(e);
+  e.preventDefault();
+  const job=$('job').value.trim(),who=$('person').value.trim(),t=moving;
+  if(!job||!who)return;
+  if(who.toLowerCase()===t.who.toLowerCase()){alert(who+' already has it.');return}
+  const text=who+' claimed '+t.name+' from '+t.who+', going to '+job;
+  t.who=who;t.job=job;
+  toolLog.unshift(new Date().toLocaleString()+': '+text);
+  $('toolMsg').textContent=$('locMsg').textContent=text;
+  $('movePop').close();save();
+};
+const claimButton=t=>t.who&&!isMe(t.who)?button('Claim','Claim '+t.name,()=>claim(t)):null;
+
+const openPlaces=new Set();
+const place=t=>t.who?(t.job||'Unknown job').trim():'Shop';
+function drawLocs(){
+  const q=$('locSearch').value.trim().toLowerCase();
+  const list=found=>{
+    const ul=document.createElement('ul');
+    ul.append(...found.map(t=>row(t.name,(q?'At '+place(t)+'. ':'')+(t.who?'With '+t.who:'Available'),claimButton(t))));
+    return ul;
+  };
+  if(q){
+    const found=tools.filter(t=>t.name.toLowerCase().includes(q));
+    $('locList').replaceChildren(found.length?list(found):'No tool by that name.');
+    return;
+  }
+  const groups=new Map();
+  tools.forEach(t=>{
+    const key=place(t).toLowerCase();
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(t);
+  });
+  const boxes=[...groups].map(([key,found])=>{
+    const d=document.createElement('details'),s=document.createElement('summary');
+    s.textContent=place(found[0])+' ('+found.length+')';
+    d.open=openPlaces.has(key);
+    d.ontoggle=()=>d.open?openPlaces.add(key):openPlaces.delete(key);
+    d.append(s,list(found));
+    return d;
+  });
+  $('locList').replaceChildren(...boxes.length?boxes:['Add a tool on the Tools page to see it here.']);
+}
+$('locSearch').oninput=drawLocs;
+
+const drawToolsNormal=drawTools;
+drawTools=()=>{
+  drawToolsNormal();
+  const q=$('toolSearch').value.toLowerCase();
+  const shown=tools.filter(t=>t.name.toLowerCase().includes(q));
+  [...$('tools').children].forEach((li,k)=>{
+    const b=claimButton(shown[k]);
+    if(b)li.insertBefore(b,li.lastChild);
+  });
+  drawLocs();
+};
+$('toolSearch').oninput=drawTools;
+draw();
+</script>
 </body>
 </html>
