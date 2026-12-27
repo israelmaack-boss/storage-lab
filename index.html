@@ -364,8 +364,10 @@ draw();
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <dialog id="signPop"><h2>Sign in</h2><form id="signForm">
+<label class="wide">Your name<input id="signName" required></label>
 <label class="wide">Email<input id="email" type="email" required></label>
 <label class="wide">Password<input id="pass" type="password" required></label>
+<label class="wide" style="display:flex;align-items:center;gap:10px"><input id="remember" type="checkbox" checked style="width:24px;min-height:24px">Remember me</label>
 <div id="signErr" class="wide" role="alert"></div>
 <button class="main wide">Sign in</button>
 </form></dialog>
@@ -410,20 +412,48 @@ function receive(snap){
   tools=merge(tools,synced.tools);
   log=history(synced.log);
   toolLog=history(synced.toolLog);
+  clearTimeout(waiting);
   draw();
-  $('signPop').close();
+  if(me){$('signErr').textContent='';$('signPop').close()}
+}
+
+let waiting;
+const say=text=>$('signErr').textContent=text;
+function connect(){
+  say('Signed in. Connecting to the database...');
+  clearTimeout(waiting);
+  waiting=setTimeout(()=>say('Cannot reach the database. Check the databaseURL line in your code.'),8000);
+  data.off();
+  data.on('value',receive,e=>{clearTimeout(waiting);say('No access. Check the email in your database rules.')});
 }
 
 $('signPop').oncancel=e=>e.preventDefault();
+$('signName').value=me;
 $('signPop').showModal();
-$('signForm').onsubmit=e=>{
-  e.preventDefault();$('signErr').textContent='';
-  firebase.auth().signInWithEmailAndPassword($('email').value.trim(),$('pass').value)
-    .catch(()=>$('signErr').textContent='Could not sign in. Check the email and password.');
+$('signForm').onsubmit=async e=>{
+  e.preventDefault();
+  me=$('signName').value.trim();
+  if(!me){say('Type your name.');return}
+  $('me').value=me;
+  try{localStorage.setItem('me',me)}catch(x){}
+  say('Signing in...');
+  try{
+    const keepIn=firebase.auth.Auth.Persistence;
+    await firebase.auth().setPersistence($('remember').checked?keepIn.LOCAL:keepIn.SESSION);
+    await firebase.auth().signInWithEmailAndPassword($('email').value.trim(),$('pass').value);
+    connect();
+  }catch(x){say('Could not sign in ('+(x.code||x.message)+').')}
 };
-firebase.auth().onAuthStateChanged(user=>{
-  if(user)data.on('value',receive,e=>$('signErr').textContent='No access: '+e.message);
-});
+firebase.auth().onAuthStateChanged(user=>{if(user)connect()});
+
+const outBtn=document.createElement('button');
+outBtn.type='button';outBtn.textContent='Sign out';
+outBtn.onclick=async()=>{
+  await firebase.auth().signOut();
+  try{localStorage.removeItem('me')}catch(x){}
+  location.reload();
+};
+$('minePanel').append(outBtn);
 </script>
 </body>
 </html>
